@@ -594,6 +594,54 @@ strong {
   color: #333;
 }
 
+/* Add-exercise picker modal */
+.register-modal-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.4);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 1000;
+}
+.register-modal {
+  background: #fff;
+  border: 1px solid #ddd;
+  padding: 16px;
+  width: min(420px, 92vw);
+  max-height: 80vh;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.register-modal-search {
+  font-size: 14px;
+  padding: 6px 8px;
+  border: 1px solid #ccc;
+}
+.register-modal-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  flex: 1;
+}
+.register-modal-item {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  width: 100%;
+  text-align: left;
+  font-size: 14px;
+  padding: 8px;
+  background: none;
+  border: 0;
+  border-bottom: 1px solid #eee;
+  cursor: pointer;
+}
+.register-modal-item:hover { background: #f2f2f2; }
+.register-modal-empty { padding: 8px; font-size: 13px; color: #666; }
+
 /* Register grid — mobile: stack each exercise as name + 3 rows of (reps | kg). */
 @media (max-width: 600px) {
   .register-sets-scroll { overflow-x: visible; }

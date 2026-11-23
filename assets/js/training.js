@@ -520,6 +520,17 @@ const Training = (() => {
     return result;
   }
 
+  // Fetch the whole exercise catalog (for the "add exercise" picker).
+  async function fetchCatalogExercises() {
+    const sb = getClient();
+    const { data, error } = await sb
+      .from('exercises')
+      .select('id, name, muscle_group')
+      .order('name', { ascending: true });
+    if (error) throw error;
+    return data || [];
+  }
+
   // Insert a new session and return the created row (needs its id for sets).
   async function createSession(workoutId, date) {
     const sb = getClient();
@@ -589,7 +600,7 @@ const Training = (() => {
         date,
         workout_id,
         workouts ( name ),
-        exercise_sets ( exercise_id, set_number, reps, weight )
+        exercise_sets ( exercise_id, set_number, reps, weight, exercises ( id, name, muscle_group ) )
       `)
       .is('finished_at', null)
       .order('date', { ascending: false })
@@ -694,6 +705,18 @@ const Training = (() => {
       setsEl.style.display = 'block';
       try {
         exercises = await fetchWorkoutExercises(session.workout_id);
+        // Append exercises added on top of the template that already have
+        // saved sets in this session.
+        for (const s of session.exercise_sets || []) {
+          if (s.exercises && !exercises.some(ex => ex.id === s.exercise_id)) {
+            exercises.push({
+              id: s.exercise_id,
+              name: s.exercises.name,
+              muscle: s.exercises.muscle_group || '',
+              setsPlan: '',
+            });
+          }
+        }
         // Always load reference values from each exercise's last prior session
         // (for the parenthesised last-reps hint and, when this session has no
         // saved sets, to prefill weights and zero the reps).
@@ -779,11 +802,14 @@ const Training = (() => {
           </table>
         </div>
         <div class="register-actions">
+          <button type="button" id="registerAddExercise" class="register-btn register-btn-secondary">+ Añadir ejercicio</button>
           <button type="button" id="registerSave" class="register-btn">Guardar sesión</button>
           <button type="button" id="registerFinish" class="register-btn register-btn-secondary">Cerrar sesión</button>
           <span class="register-status" id="registerStatus"></span>
         </div>`;
 
+      setsEl.querySelector('#registerAddExercise')
+        .addEventListener('click', openExercisePicker);
       setsEl.querySelector('#registerSave')
         .addEventListener('click', () => persist(false));
       setsEl.querySelector('#registerFinish')
@@ -798,6 +824,113 @@ const Training = (() => {
           btn.classList.toggle('open', !collapsed);
         });
       });
+    }
+
+    // Copy the values currently typed in the grid into prefillSets so a
+    // re-render does not lose unsaved input.
+    function captureGridInputs() {
+      setsEl.querySelectorAll('.register-reps, .register-weight').forEach(input => {
+        const exId = Number(input.dataset.exercise);
+        const n = Number(input.dataset.set);
+        if (!prefillSets.has(exId)) prefillSets.set(exId, new Map());
+        const cells = prefillSets.get(exId);
+        const cell = cells.get(n) || { reps: null, weight: null };
+        const raw = input.value.trim();
+        const val = raw === '' ? null : Number(raw);
+        if (input.classList.contains('register-reps')) cell.reps = val;
+        else cell.weight = val;
+        cells.set(n, cell);
+      });
+    }
+
+    // Add a catalog exercise to the current (in-memory) session view.
+    async function addExercise(ex) {
+      if (exercises.some(e => e.id === ex.id)) return;
+      const statusEl = setsEl.querySelector('#registerStatus');
+      try {
+        const last = await fetchLastSetsByExercise([ex.id], sessionId);
+        if (last.has(ex.id)) lastSets.set(ex.id, last.get(ex.id));
+      } catch (err) {
+        console.error('[Training] load last sets failed:', err);
+        if (statusEl) {
+          statusEl.className = 'register-status training-error';
+          statusEl.textContent = `No se pudo cargar el histórico: ${err.message}`;
+        }
+      }
+      captureGridInputs();
+      exercises.push({
+        id: ex.id,
+        name: ex.name,
+        muscle: ex.muscle_group || '',
+        setsPlan: '',
+      });
+      renderSetsGrid();
+    }
+
+    // Catalog loaded once, on first open of the picker.
+    let catalog = null;
+
+    // Modal with a name search and the catalog exercises not yet in the session.
+    async function openExercisePicker() {
+      const backdrop = document.createElement('div');
+      backdrop.className = 'register-modal-backdrop';
+      backdrop.innerHTML = `
+        <div class="register-modal" role="dialog" aria-modal="true" aria-label="Añadir ejercicio">
+          <input type="search" class="register-modal-search" placeholder="Buscar ejercicio…" aria-label="Buscar ejercicio">
+          <ul class="register-modal-list"><li class="register-modal-empty">Cargando…</li></ul>
+          <div class="register-actions">
+            <button type="button" class="register-btn register-btn-secondary register-modal-close">Cerrar</button>
+          </div>
+        </div>`;
+      document.body.appendChild(backdrop);
+
+      const close = () => backdrop.remove();
+      const listEl = backdrop.querySelector('.register-modal-list');
+      const searchEl = backdrop.querySelector('.register-modal-search');
+      backdrop.querySelector('.register-modal-close').addEventListener('click', close);
+      backdrop.addEventListener('click', e => { if (e.target === backdrop) close(); });
+      backdrop.addEventListener('keydown', e => { if (e.key === 'Escape') close(); });
+
+      function renderList() {
+        const q = searchEl.value.trim().toLowerCase();
+        const items = catalog.filter(ex =>
+          !exercises.some(e => e.id === ex.id) && ex.name.toLowerCase().includes(q));
+        listEl.innerHTML = '';
+        if (!items.length) {
+          listEl.innerHTML = '<li class="register-modal-empty">Sin resultados.</li>';
+          return;
+        }
+        for (const ex of items) {
+          const li = document.createElement('li');
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = 'register-modal-item';
+          btn.textContent = ex.name;
+          if (ex.muscle_group) {
+            const m = document.createElement('span');
+            m.className = 'plan-muscle';
+            m.textContent = ex.muscle_group;
+            btn.appendChild(m);
+          }
+          btn.addEventListener('click', () => { close(); addExercise(ex); });
+          li.appendChild(btn);
+          listEl.appendChild(li);
+        }
+      }
+
+      try {
+        if (!catalog) catalog = await fetchCatalogExercises();
+        renderList();
+        searchEl.addEventListener('input', renderList);
+        searchEl.focus();
+      } catch (err) {
+        console.error('[Training] load catalog failed:', err);
+        listEl.innerHTML = '';
+        const li = document.createElement('li');
+        li.className = 'register-modal-empty training-error';
+        li.textContent = `No se pudo cargar el catálogo: ${err.message}`;
+        listEl.appendChild(li);
+      }
     }
 
     // Collect the grid values into rows and upsert them.
