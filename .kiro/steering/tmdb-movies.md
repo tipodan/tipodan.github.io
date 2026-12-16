@@ -67,8 +67,11 @@ Goal: make poster recommendations more precise over time from the user's actual 
 - After the user confirms a choice, APPEND a structured entry to `docs/poster-decisions.md` (newest at the bottom) using the attributes listed there.
 - If a new pattern emerges or the trend shifts, update the "Distilled preferences" list below so recommendations stay accurate.
 
-### Distilled preferences (preliminary — low confidence, 1 data point)
+### Distilled preferences (preliminary — low-medium confidence, 6 data points)
 - Prefers the full official theatrical poster: top-billed cast names, full billing block / technical credits, festival laurels, and press quotes present.
 - Prefers real character photography over artistic collage, minimalist, or teaser art.
+- Real photography outweighs credits: an illustrated/alternative poster with a billing block loses to an official photographic one without it — but the best is the original theatrical one-sheet with both (Miller's Crossing: switched to the 1990 poster with press quote + billing + NYFF line). Search beyond the first page/all languages before settling for a textless variant.
+- Laurels + billing block outweigh higher resolution, as long as the poster meets the 1000px minimum (Club Kid).
+- When no option has credits, prefer the official ensemble/lead-character key art over scene stills.
 - For Spanish-language/European films, prefers the Spanish-language poster.
 - Confidence will increase as more entries accumulate in `docs/poster-decisions.md`; treat these as tentative until the log shows a consistent pattern across several films.

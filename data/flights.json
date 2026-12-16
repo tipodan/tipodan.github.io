@@ -58,5 +58,8 @@
   {"route":"JED-KUL","from":"Jeddah","fromCode":"JED","to":"Kuala Lumpur","toCode":"KUL","date":"2026-02-13","year":2026,"airline":"Saudia"},
   {"route":"PEN-KUL","from":"George Town","fromCode":"PEN","to":"Kuala Lumpur","toCode":"KUL","date":"2026-02-20","year":2026,"airline":"Air Asia"},
   {"route":"KUL-DXB","from":"Kuala Lumpur","fromCode":"KUL","to":"Dubai","toCode":"DXB","date":"2026-02-22","year":2026,"airline":"Emirates"},
-  {"route":"DXB-MAD","from":"Dubai","fromCode":"DXB","to":"Madrid","toCode":"MAD","date":"2026-02-22","year":2026,"airline":"Emirates"}
+  {"route":"DXB-MAD","from":"Dubai","fromCode":"DXB","to":"Madrid","toCode":"MAD","date":"2026-02-22","year":2026,"airline":"Emirates"},
+  {"route":"LIS-ATH","from":"Lisbon","fromCode":"LIS","to":"Athens","toCode":"ATH","date":"2026-12-05","year":2026,"airline":"Sky Express"},
+  {"route":"ATH-AMS","from":"Athens","fromCode":"ATH","to":"Amsterdam","toCode":"AMS","date":"2026-12-08","year":2026,"airline":"KLM"},
+  {"route":"AMS-LIS","from":"Amsterdam","fromCode":"AMS","to":"Lisbon","toCode":"LIS","date":"2026-12-09","year":2026,"airline":"KLM"}
 ]

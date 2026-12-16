@@ -90,5 +90,10 @@
   { "year": 2026, "name": "El ser querido", "slug": "el-ser-querido" },
   { "year": 2026, "name": "Bullet Train", "slug": "bullet-train" },
   { "year": 2026, "name": "La bola negra", "slug": "la-bola-negra" },
-  { "year": 2026, "name": "Valor sentimental", "slug": "valor-sentimental" }
+  { "year": 2026, "name": "Valor sentimental", "slug": "valor-sentimental" },
+  { "year": 2026, "name": "La guitarra flamenca de Yerai Cortés", "slug": "la-guitarra-flamenca-de-yerai-cortes" },
+  { "year": 2026, "name": "Furiosa: A Mad Max Saga", "slug": "furiosa-a-mad-max-saga" },
+  { "year": 2026, "name": "Miller's Crossing", "slug": "millers-crossing" },
+  { "year": 2026, "name": "Longlegs", "slug": "longlegs" },
+  { "year": 2026, "name": "Club Kid", "slug": "club-kid" }
 ]

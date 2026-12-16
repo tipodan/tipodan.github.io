@@ -37,7 +37,8 @@
     "KLM Cityhopper": "klm.png",
     "Saudia": "saudia.png",
     "Air Asia": "airasia.png",
-    "Emirates": "emirates.png"
+    "Emirates": "emirates.png",
+    "Sky Express": "sky-express.png"
   },
   "airlineColors": {
     "Ryanair": "#073590",
@@ -58,7 +59,8 @@
     "KLM Cityhopper": "#00a1de",
     "Saudia": "#006633",
     "Air Asia": "#e42421",
-    "Emirates": "#c8102e"
+    "Emirates": "#c8102e",
+    "Sky Express": "#001d6c"
   },
   "movieOfTheYear": {
     "2024": "marriage-story",
