@@ -171,7 +171,7 @@ const App = (() => {
     ul.appendChild(flightsLi);
     ul.appendChild(flightsSubLi);   // submenu row, hidden until open
     ul.appendChild(ideasLi);
-    ul.appendChild(momentsLi);
+    // ul.appendChild(momentsLi);   // Moments hidden (route disabled in init)
     ul.appendChild(moviesLi);
     ul.appendChild(moviesSubLi);    // submenu row, hidden until open
     ul.appendChild(trainingLi);
@@ -582,7 +582,7 @@ const App = (() => {
     Router.add('/flights/airlines', () => renderFlightsAirlines());
     Router.add('/btc', () => renderBtc());
     Router.add('/other', () => renderOther());
-    Router.add('/moments', () => renderMoments());
+    // Router.add('/moments', () => renderMoments());   // Moments hidden — uncomment to re-enable (and the nav item in renderNav)
     Router.add('/ideas', () => renderIdeas());
     Router.add('/training', () => Router.navigate('/training/data'));
     Router.add('/training/data', () => renderTraining());

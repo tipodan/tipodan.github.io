@@ -90,7 +90,7 @@ tipodan.github.io/
 | `#/flights` | All flights (sortable, filterable table) |
 | `#/flights/by-year` | Flights grouped by year (expandable) |
 | `#/flights/airlines` | Airlines distribution (top 3 + bar chart) |
-| `#/moments` | Moments photo gallery grouped by year |
+| `#/moments` | Moments photo gallery grouped by year — **hidden** (nav item and route disabled in `app.js`; falls back to Home) |
 | `#/btc` | BTC widget |
 | `#/training/data` | Workout log table (sessions, filters, progress chart) |
 | `#/training/plan` | Workout templates (plan) grouped by workout |
