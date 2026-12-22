@@ -386,6 +386,55 @@ strong {
   .plan-table td.plan-sets { width: 72px; }
   .plan-table .plan-muscle { display: none; }
 }
+/* === Stats === */
+.stats-kpis {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 12px;
+  margin-bottom: 28px;
+}
+.stats-kpi {
+  border: 1px solid #eee;
+  padding: 10px 12px;
+}
+.stats-kpi-value {
+  font-family: Montserrat, sans-serif;
+  font-size: 20px;
+  font-weight: 700;
+  color: #333;
+}
+.stats-kpi-label {
+  font-family: Montserrat, sans-serif;
+  font-size: 10px;
+  font-weight: 700;
+  text-transform: uppercase;
+  color: #999;
+  margin-top: 2px;
+}
+.stats-kpi-sub {
+  font-size: 12px;
+  color: #777;
+  margin-top: 4px;
+}
+.stats-columns {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 32px;
+  margin-top: 24px;
+}
+.stats-num { text-align: right; white-space: nowrap; }
+.stats-list { list-style: none; margin: 0 0 16px; padding: 0; font-size: 14px; }
+.stats-list li {
+  display: flex;
+  justify-content: space-between;
+  padding: 5px 10px;
+  border-bottom: 1px solid #eee;
+}
+.stats-subtitle { margin-top: 24px; }
+.stats-note { font-size: 12px; color: #999; margin-top: 12px; }
+@media (max-width: 700px) {
+  .stats-columns { grid-template-columns: 1fr; }
+}
 .training-progress {
   width: 100%;
   max-width: 600px;

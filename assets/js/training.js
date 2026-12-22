@@ -994,5 +994,325 @@ const Training = (() => {
     }
   }
 
-  return { init, initPlan, initRegister, fetchOpenSession };
+  // ===========================================================================
+  //  Stats: aggregate metrics computed client-side from the sessions log.
+  //  Gym cost model: GYM_ANNUAL_COST is spread evenly (GYM_ANNUAL_COST / 12
+  //  per month). The current year is prorated by months elapsed (incl. the
+  //  current one), so €/session is comparable while the year is in progress.
+  // ===========================================================================
+
+  const GYM_ANNUAL_COST = 600;
+  const GYM_MONTHLY_COST = GYM_ANNUAL_COST / 12;
+  const GYM_START_MONTH = { 2026: 9 }; // year -> first membership month (0-based; 9 = October)
+  const MONTH_NAMES = ['Ene', 'Feb', 'Mar', 'Abr', 'May', 'Jun', 'Jul', 'Ago', 'Sep', 'Oct', 'Nov', 'Dic'];
+
+  // 'YYYY-MM-DD' -> Date at local midnight (avoids UTC shifts of new Date(str)).
+  function parseDay(str) {
+    const [y, m, d] = String(str).slice(0, 10).split('-').map(Number);
+    return new Date(y, m - 1, d);
+  }
+
+  function monthKey(d) {
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+  }
+
+  // Monday of the week containing d, as a day-number (for week arithmetic).
+  function weekIndex(d) {
+    const monday = new Date(d.getFullYear(), d.getMonth(), d.getDate() - ((d.getDay() + 6) % 7));
+    return Math.round(Date.UTC(monday.getFullYear(), monday.getMonth(), monday.getDate()) / (7 * 86400000));
+  }
+
+  const fmtNum = (n, max = 0) => Number(n).toLocaleString('es-ES', { maximumFractionDigits: max });
+  const fmtEur = (n) => `${Number(n).toLocaleString('es-ES', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} €`;
+
+  function computeStats(sessions, today = new Date()) {
+    // Only sessions that actually have sets count as trained sessions.
+    const list = sessions
+      .filter(s => (s.exercise_sets || []).length)
+      .map(s => {
+        const date = parseDay(s.date);
+        let volume = 0;
+        const exercises = new Set();
+        for (const st of s.exercise_sets) {
+          if (st.weight != null) volume += (Number(st.reps) || 0) * Number(st.weight);
+          if (st.exercises) exercises.add(st.exercises.name);
+        }
+        return { date, workout: s.workouts?.name || '—', volume, sets: s.exercise_sets, exercises };
+      })
+      .sort((a, b) => a.date - b.date);
+
+    if (!list.length) return null;
+
+    const todayMid = new Date(today.getFullYear(), today.getMonth(), today.getDate());
+    const curMonth = monthKey(todayMid);
+    const prev = new Date(todayMid.getFullYear(), todayMid.getMonth() - 1, 1);
+    const prevMonth = monthKey(prev);
+    const year = todayMid.getFullYear();
+
+    // Sessions per month, from the first session's month until the current one.
+    const perMonth = new Map();
+    const cursor = new Date(list[0].date.getFullYear(), list[0].date.getMonth(), 1);
+    const end = new Date(todayMid.getFullYear(), todayMid.getMonth(), 1);
+    while (cursor <= end) {
+      perMonth.set(monthKey(cursor), { sessions: 0, volume: 0, sets: 0, year: cursor.getFullYear(), month: cursor.getMonth() });
+      cursor.setMonth(cursor.getMonth() + 1);
+    }
+    for (const s of list) {
+      const m = perMonth.get(monthKey(s.date));
+      if (!m) continue;
+      m.sessions += 1;
+      m.volume += s.volume;
+      m.sets += s.sets.length;
+    }
+
+    // Gym membership start month (0-based) per year; sessions/costs before it
+    // are ignored in the yearly cost metrics (2026: membership starts in October).
+    const gymStartMonth = GYM_START_MONTH[year] ?? 0;
+    const sessionsYear = list.filter(s => s.date.getFullYear() === year && s.date.getMonth() >= gymStartMonth).length;
+    const monthsElapsed = Math.max(1, todayMid.getMonth() - gymStartMonth + 1);
+    const costYearToDate = GYM_MONTHLY_COST * monthsElapsed;
+    const projectedYearSessions = sessionsYear / monthsElapsed * 12;
+
+    // Weekly streaks: consecutive ISO weeks with at least one session.
+    const weeks = [...new Set(list.map(s => weekIndex(s.date)))].sort((a, b) => a - b);
+    let best = 1, run = 1;
+    for (let i = 1; i < weeks.length; i++) {
+      run = weeks[i] === weeks[i - 1] + 1 ? run + 1 : 1;
+      best = Math.max(best, run);
+    }
+    // Current streak: still alive if last trained week is this or last week.
+    const thisWeek = weekIndex(todayMid);
+    let current = 0;
+    if (weeks[weeks.length - 1] >= thisWeek - 1) {
+      current = 1;
+      for (let i = weeks.length - 1; i > 0 && weeks[i] === weeks[i - 1] + 1; i--) current++;
+    }
+
+    // Rolling window: sessions per week over the last 4 weeks.
+    const since = new Date(todayMid); since.setDate(since.getDate() - 28);
+    const last28 = list.filter(s => s.date > since && s.date <= todayMid).length;
+
+    const count = (keyFn) => {
+      const map = new Map();
+      for (const s of list) for (const k of keyFn(s)) map.set(k, (map.get(k) || 0) + 1);
+      return [...map.entries()].sort((a, b) => b[1] - a[1]);
+    };
+    const byExercise = count(s => s.exercises);
+
+    const lastSession = list[list.length - 1];
+    const daysSinceLast = Math.round((todayMid - lastSession.date) / 86400000);
+
+    const cur = perMonth.get(curMonth);
+    const prv = perMonth.get(prevMonth);
+    const activeMonths = [...perMonth.values()].filter(m => m.sessions > 0);
+
+    // --- Per-exercise progress ---
+    // Metric per session: best estimated 1RM (Epley) of its sets; for
+    // bodyweight exercises (no weight) it falls back to the max reps.
+    // Trend: least-squares slope over time, expressed as % of the mean per month.
+    // Assisted exercises (e.g. "Dominadas asistidas") are inverse: the logged
+    // weight is the assistance, so LOWER is better. For them the per-session
+    // value is the lowest assistance (ties: irrelevant) and trends are flipped.
+    const isInverse = (name) => /asistid|assist/i.test(name);
+    const series = new Map(); // name -> [{ t, v }] (ascending by date)
+    for (const s of list) {
+      const best = new Map();
+      for (const st of s.sets) {
+        if (!st.exercises) continue;
+        const reps = Number(st.reps) || 0;
+        if (!reps) continue;
+        const name = st.exercises.name;
+        if (isInverse(name)) {
+          const a = st.weight != null ? Number(st.weight) : 0;
+          if (!best.has(name) || a < best.get(name)) best.set(name, a);
+          continue;
+        }
+        const v = st.weight != null && Number(st.weight) > 0
+          ? Number(st.weight) * (1 + reps / 30)
+          : reps;
+        if (v > (best.get(name) || 0)) best.set(name, v);
+      }
+      for (const [name, v] of best) {
+        if (!series.has(name)) series.set(name, []);
+        series.get(name).push({ t: s.date.getTime() / 86400000, v });
+      }
+    }
+    const MIN_SESSIONS = 4;
+    const progress = [];
+    for (const [name, pts] of series) {
+      if (pts.length < MIN_SESSIONS) continue;
+      const inverse = isInverse(name);
+      const dir = inverse ? -1 : 1; // +1 when higher is better, -1 when lower is better
+      const n = pts.length;
+      const mt = pts.reduce((a, p) => a + p.t, 0) / n;
+      const mv = pts.reduce((a, p) => a + p.v, 0) / n;
+      let num = 0, den = 0;
+      for (const p of pts) { num += (p.t - mt) * (p.v - mv); den += (p.t - mt) ** 2; }
+      if (!den || !mv) continue; // all sessions on the same day, or no data
+      const pctPerMonth = dir * (num / den) * 30 / mv * 100;
+      // Sessions since the best value was last matched/beaten.
+      const maxV = inverse ? Math.min(...pts.map(p => p.v)) : Math.max(...pts.map(p => p.v));
+      let sinceBest = 0;
+      for (let i = n - 1; i >= 0 && (inverse ? pts[i].v > maxV + 1e-9 : pts[i].v < maxV * 0.9999); i--) sinceBest++;
+      const first = pts[0].v, last = pts[n - 1].v;
+      progress.push({
+        name, sessions: n, pctPerMonth, sinceBest,
+        changePct: first ? dir * (last - first) / first * 100 : 0,
+      });
+    }
+    const improving = progress.filter(p => p.pctPerMonth > 0)
+      .sort((a, b) => b.pctPerMonth - a.pctPerMonth).slice(0, 5);
+    const improvingNames = new Set(improving.map(p => p.name));
+    const stagnant = progress.filter(p => !improvingNames.has(p.name))
+      .sort((a, b) => a.pctPerMonth - b.pctPerMonth || b.sinceBest - a.sinceBest).slice(0, 5);
+
+    return {
+      total: list.length,
+      first: list[0].date,
+      lastDate: lastSession.date,
+      daysSinceLast,
+      thisMonth: cur ? cur.sessions : 0,
+      lastMonth: prv ? prv.sessions : 0,
+      avgPerMonth: list.length / perMonth.size,
+      avgPerWeekRecent: last28 / 4,
+      sessionsYear,
+      costMonthsElapsed: monthsElapsed,
+      costStartMonth: gymStartMonth,
+      year,
+      currentMonthLabel: `${MONTH_NAMES[todayMid.getMonth()]} ${year}`,
+      projectedYearSessions,
+      costPerSessionYear: sessionsYear ? costYearToDate / sessionsYear : null,
+      costPerSessionProjected: projectedYearSessions ? GYM_ANNUAL_COST / projectedYearSessions : null,
+      costPerSessionThisMonth: cur && cur.sessions ? GYM_MONTHLY_COST / cur.sessions : null,
+      totalVolume: list.reduce((a, s) => a + s.volume, 0),
+      avgVolumePerSession: list.reduce((a, s) => a + s.volume, 0) / list.length,
+      streakCurrent: current,
+      streakBest: best,
+      bestMonth: activeMonths.reduce((b, m) => (!b || m.sessions > b.sessions ? m : b), null),
+      topExercises: byExercise,
+      improving,
+      stagnant,
+      minSessions: MIN_SESSIONS,
+      perMonth,
+    };
+  }
+
+  function renderStats(container, st) {
+    const kpi = (label, value, sub = '') => `
+      <div class="stats-kpi">
+        <div class="stats-kpi-value">${value}</div>
+        <div class="stats-kpi-label">${label}</div>
+        ${sub ? `<div class="stats-kpi-sub">${sub}</div>` : ''}
+      </div>`;
+    const eur = (v) => (v == null ? '—' : fmtEur(v));
+    const monthLabel = (m) => `${MONTH_NAMES[m.month]} ${m.year}`;
+
+    const monthRows = [...st.perMonth.values()].reverse().slice(0, 12).map(m => `
+      <tr>
+        <td>${monthLabel(m)}</td>
+        <td class="stats-num">${m.sessions}</td>
+        <td class="stats-num">${m.sessions ? eur(GYM_MONTHLY_COST / m.sessions) : '—'}</td>
+        <td class="stats-num">${fmtNum(m.volume)}<span class="unit-kg"> kg</span></td>
+      </tr>`).join('');
+
+    const topList = (items, unit) => items.map(([name, n]) => `
+      <li><a href="#/training/${encodeURIComponent(name)}" class="plan-exercise-link">${name}</a><span class="stats-num">${n} ${unit}</span></li>`).join('');
+
+    const signed = (n, d = 1) => `${n > 0 ? '+' : ''}${fmtNum(n, d)}`;
+    const progressTable = (items) => items.length ? `
+      <table class="plan-table">
+        <thead><tr><th>Ejercicio</th><th class="stats-num">%/mes</th><th class="stats-num">Total</th><th class="stats-num">Sin récord</th></tr></thead>
+        <tbody>${items.map(p => `
+          <tr>
+            <td><a href="#/training/${encodeURIComponent(p.name)}" class="plan-exercise-link">${p.name}</a><span class="plan-muscle">${p.sessions} sesiones</span></td>
+            <td class="stats-num">${signed(p.pctPerMonth)}%</td>
+            <td class="stats-num">${signed(p.changePct, 0)}%</td>
+            <td class="stats-num">${p.sinceBest} ses.</td>
+          </tr>`).join('')}</tbody>
+      </table>` : '<p>Sin datos suficientes todavía.</p>';
+
+    container.innerHTML = `
+      <div class="stats-kpis">
+        ${kpi('Sesiones totales', fmtNum(st.total), `desde ${st.first.toLocaleDateString('es-ES')}`)}
+        ${kpi('Este mes', st.thisMonth, `mes anterior: ${st.lastMonth}`)}
+        ${kpi('Media mensual', fmtNum(st.avgPerMonth, 1), `${fmtNum(st.avgPerWeekRecent, 1)} /semana (últimas 4)`)}
+        ${kpi('Último entreno', st.daysSinceLast === 0 ? 'hoy' : `hace ${st.daysSinceLast} d`, st.lastDate.toLocaleDateString('es-ES'))}
+        ${kpi(`€ / sesión (mes actual: ${st.currentMonthLabel})`, eur(st.costPerSessionThisMonth), `${fmtNum(GYM_MONTHLY_COST, 2)} €/mes de cuota · ${st.thisMonth} sesiones`)}
+        ${kpi(`€ / sesión (${st.year})`, eur(st.costPerSessionYear), `${MONTH_NAMES[st.costStartMonth]}–${MONTH_NAMES[st.costStartMonth + st.costMonthsElapsed - 1]} ${st.year}: ${st.sessionsYear} sesiones`)}
+        ${kpi(`€ / sesión (proyección ${st.year})`, eur(st.costPerSessionProjected), `${fmtNum(GYM_ANNUAL_COST)} € / ${fmtNum(st.projectedYearSessions)} sesiones (ritmo desde ${MONTH_NAMES[st.costStartMonth]})`)}
+        ${kpi('Racha semanal', `${st.streakCurrent} sem`, `mejor: ${st.streakBest} sem`)}
+        ${kpi('Volumen total', `${fmtNum(st.totalVolume)}<span class="unit-kg"> kg</span>`, `${fmtNum(st.avgVolumePerSession)} kg/sesión`)}
+        ${kpi('Mejor mes', st.bestMonth ? `${st.bestMonth.sessions}` : '—', st.bestMonth ? monthLabel(st.bestMonth) : '')}
+      </div>
+
+      <div class="training-progress"><canvas id="statsMonthlyChart"></canvas></div>
+
+      <div class="stats-columns">
+        <div>
+          <h2 class="plan-workout-name">Mejorando más</h2>
+          ${progressTable(st.improving)}
+        </div>
+        <div>
+          <h2 class="plan-workout-name">Más estancados</h2>
+          ${progressTable(st.stagnant)}
+        </div>
+      </div>
+      <p class="stats-note">Progreso = 1RM estimado (Epley) de la mejor serie de cada sesión; en ejercicios sin peso, repeticiones máximas; en dominadas asistidas, la asistencia mínima (menos es mejor). %/mes es la pendiente de la tendencia, Total compara primera y última sesión, Sin récord son las sesiones desde el último máximo. Solo ejercicios con ${st.minSessions}+ sesiones.</p>
+
+      <div class="stats-columns">
+        <div>
+          <h2 class="plan-workout-name">Últimos 12 meses</h2>
+          <table class="plan-table">
+            <thead><tr><th>Mes</th><th class="stats-num">Sesiones</th><th class="stats-num">€/sesión</th><th class="stats-num">Volumen</th></tr></thead>
+            <tbody>${monthRows}</tbody>
+          </table>
+        </div>
+        <div>
+          <h2 class="plan-workout-name">Ejercicios más frecuentes</h2>
+          <ul class="stats-list">${topList(st.topExercises, 'ses.')}</ul>
+        </div>
+      </div>`;
+
+    // Monthly sessions bar chart (Chart.js is already loaded by the Data view).
+    if (window.Chart) {
+      const months = [...st.perMonth.values()].slice(-12);
+      new window.Chart(container.querySelector('#statsMonthlyChart'), {
+        type: 'line',
+        data: {
+          labels: months.map(monthLabel),
+          datasets: [{
+            label: 'Sesiones / mes',
+            data: months.map(m => m.sessions),
+            borderColor: '#333',
+            backgroundColor: '#333',
+            borderWidth: 2,
+            pointRadius: 3,
+            tension: 0.25,
+          }],
+        },
+        options: {
+          plugins: { legend: { display: false } },
+          scales: { y: { beginAtZero: true, ticks: { precision: 0 } } },
+        },
+      });
+    }
+  }
+
+  async function initStats(container) {
+    container.innerHTML = '<p>Calculando estadísticas…</p>';
+    try {
+      const sessions = await fetchSessions();
+      const st = computeStats(sessions);
+      if (!st) {
+        container.innerHTML = '<p>No hay sesiones registradas todavía.</p>';
+        return;
+      }
+      renderStats(container, st);
+    } catch (err) {
+      console.error('[Training] stats failed:', err);
+      container.innerHTML = `<p class="training-error">No se pudieron calcular las estadísticas: ${err.message}</p>`;
+    }
+  }
+
+  return { init, initPlan, initRegister, initStats, fetchOpenSession };
 })();

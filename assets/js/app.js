@@ -145,6 +145,7 @@ const App = (() => {
     const trainingRoutes = [
       { label: 'Data', route: '#/training/data' },
       { label: 'Plan', route: '#/training/plan' },
+      { label: 'Stats', route: '#/training/stats' },
       { label: 'Register', route: '#/training/register' }
     ];
     for (const tr of trainingRoutes) {
@@ -389,6 +390,18 @@ const App = (() => {
     Training.initPlan(document.getElementById('planContent'));
   }
 
+  // --- Training: Stats view ---
+  function renderStats() {
+    renderNav('/training/stats');
+    $main().innerHTML = `
+      <div id="contact" class="section training-view">
+        <h1 class="page-title">Training — Stats</h1>
+        <div id="statsContent"></div>
+      </div>`;
+    document.title = `Stats | ${siteData.title}`;
+    Training.initStats(document.getElementById('statsContent'));
+  }
+
   // --- Moments view ---
   function renderMoments() {
     renderNav('/moments');
@@ -587,6 +600,7 @@ const App = (() => {
     Router.add('/training', () => Router.navigate('/training/data'));
     Router.add('/training/data', () => renderTraining());
     Router.add('/training/plan', () => renderPlan());
+    Router.add('/training/stats', () => renderStats());
     Router.add('/training/register', () => renderRegisterSession());
     Router.add('/training/:exercise', ({ exercise }) => renderTraining(exercise));
     // Back-compat: old #/plan route redirects to the new location.
