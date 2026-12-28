@@ -1025,7 +1025,7 @@ const Training = (() => {
   const fmtNum = (n, max = 0) => Number(n).toLocaleString('es-ES', { maximumFractionDigits: max });
   const fmtEur = (n) => `${Number(n).toLocaleString('es-ES', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} €`;
 
-  function computeStats(sessions, today = new Date()) {
+  function computeStats(sessions, planNames = [], today = new Date()) {
     // Only sessions that actually have sets count as trained sessions.
     const list = sessions
       .filter(s => (s.exercise_sets || []).length)
@@ -1138,12 +1138,17 @@ const Training = (() => {
       }
     }
     const MIN_SESSIONS = 4;
+    // One row per exercise of the current plan. Exercises without enough
+    // history (or no variation in time) keep metrics = null.
     const progress = [];
-    for (const [name, pts] of series) {
-      if (pts.length < MIN_SESSIONS) continue;
+    for (const name of planNames) {
+      const pts = series.get(name) || [];
+      const n = pts.length;
+      const row = { name, sessions: n, pctPerMonth: null, sinceBest: null, changePct: null };
+      progress.push(row);
+      if (n < MIN_SESSIONS) continue;
       const inverse = isInverse(name);
       const dir = inverse ? -1 : 1; // +1 when higher is better, -1 when lower is better
-      const n = pts.length;
       const mt = pts.reduce((a, p) => a + p.t, 0) / n;
       const mv = pts.reduce((a, p) => a + p.v, 0) / n;
       let num = 0, den = 0;
@@ -1155,16 +1160,16 @@ const Training = (() => {
       let sinceBest = 0;
       for (let i = n - 1; i >= 0 && (inverse ? pts[i].v > maxV + 1e-9 : pts[i].v < maxV * 0.9999); i--) sinceBest++;
       const first = pts[0].v, last = pts[n - 1].v;
-      progress.push({
-        name, sessions: n, pctPerMonth, sinceBest,
-        changePct: first ? dir * (last - first) / first * 100 : 0,
-      });
+      row.pctPerMonth = pctPerMonth;
+      row.sinceBest = sinceBest;
+      row.changePct = first ? dir * (last - first) / first * 100 : 0;
     }
-    const improving = progress.filter(p => p.pctPerMonth > 0)
-      .sort((a, b) => b.pctPerMonth - a.pctPerMonth).slice(0, 5);
-    const improvingNames = new Set(improving.map(p => p.name));
-    const stagnant = progress.filter(p => !improvingNames.has(p.name))
-      .sort((a, b) => a.pctPerMonth - b.pctPerMonth || b.sinceBest - a.sinceBest).slice(0, 5);
+    // Best trend first; exercises without metrics go last (more sessions first).
+    progress.sort((a, b) => {
+      if ((a.pctPerMonth == null) !== (b.pctPerMonth == null)) return a.pctPerMonth == null ? 1 : -1;
+      if (a.pctPerMonth != null) return b.pctPerMonth - a.pctPerMonth;
+      return b.sessions - a.sessions;
+    });
 
     return {
       total: list.length,
@@ -1190,8 +1195,7 @@ const Training = (() => {
       streakBest: best,
       bestMonth: activeMonths.reduce((b, m) => (!b || m.sessions > b.sessions ? m : b), null),
       topExercises: byExercise,
-      improving,
-      stagnant,
+      progress,
       minSessions: MIN_SESSIONS,
       perMonth,
     };
@@ -1219,17 +1223,51 @@ const Training = (() => {
       <li><a href="#/training/${encodeURIComponent(name)}" class="plan-exercise-link">${name}</a><span class="stats-num">${n} ${unit}</span></li>`).join('');
 
     const signed = (n, d = 1) => `${n > 0 ? '+' : ''}${fmtNum(n, d)}`;
-    const progressTable = (items) => items.length ? `
-      <table class="plan-table">
-        <thead><tr><th>Ejercicio</th><th class="stats-num">%/mes</th><th class="stats-num">Total</th><th class="stats-num">Sin récord</th></tr></thead>
-        <tbody>${items.map(p => `
+    // Sortable progress table. Rows without a value for the sorted column
+    // (shown as —) always go last. Default: %/mes descending.
+    const progressCols = [
+      { key: 'name', label: 'Ejercicio', num: false, firstDir: 'asc' },
+      { key: 'pctPerMonth', label: '%/mes', num: true, firstDir: 'desc' },
+      { key: 'changePct', label: 'Total', num: true, firstDir: 'desc' },
+      { key: 'sinceBest', label: 'Sin récord', num: true, firstDir: 'desc' },
+    ];
+    const progressSort = { key: 'pctPerMonth', dir: 'desc' };
+    const progressRows = (items) => items.map(p => `
           <tr>
             <td><a href="#/training/${encodeURIComponent(p.name)}" class="plan-exercise-link">${p.name}</a><span class="plan-muscle">${p.sessions} sesiones</span></td>
-            <td class="stats-num">${signed(p.pctPerMonth)}%</td>
-            <td class="stats-num">${signed(p.changePct, 0)}%</td>
-            <td class="stats-num">${p.sinceBest} ses.</td>
-          </tr>`).join('')}</tbody>
+            <td class="stats-num">${p.pctPerMonth == null ? '—' : `${signed(p.pctPerMonth)}%`}</td>
+            <td class="stats-num">${p.changePct == null ? '—' : `${signed(p.changePct, 0)}%`}</td>
+            <td class="stats-num">${p.sinceBest == null ? '—' : `${p.sinceBest} ses.`}</td>
+          </tr>`).join('');
+    const sortedProgress = () => {
+      const { key, dir } = progressSort;
+      const sign = dir === 'asc' ? 1 : -1;
+      return st.progress.slice().sort((a, b) => {
+        const av = a[key], bv = b[key];
+        if ((av == null) !== (bv == null)) return av == null ? 1 : -1;
+        if (av == null) return b.sessions - a.sessions;
+        const c = typeof av === 'string' ? av.localeCompare(bv, 'es') : av - bv;
+        return c * sign || a.name.localeCompare(b.name, 'es');
+      });
+    };
+    const progressTable = () => st.progress.length ? `
+      <table class="plan-table">
+        <thead><tr>${progressCols.map(c => `<th class="training-sortable${c.num ? ' stats-num' : ''}" data-key="${c.key}">${c.label} <span class="sort-arrow">${progressSort.key === c.key ? (progressSort.dir === 'asc' ? '▲' : '▼') : ''}</span></th>`).join('')}</tr></thead>
+        <tbody>${progressRows(sortedProgress())}</tbody>
       </table>` : '<p>Sin datos suficientes todavía.</p>';
+    const bindProgressSort = () => {
+      container.querySelectorAll('#statsProgress th[data-key]').forEach(th => {
+        th.addEventListener('click', () => {
+          const col = progressCols.find(c => c.key === th.dataset.key);
+          progressSort.dir = progressSort.key === col.key
+            ? (progressSort.dir === 'asc' ? 'desc' : 'asc')
+            : col.firstDir;
+          progressSort.key = col.key;
+          container.querySelector('#statsProgress').innerHTML = progressTable();
+          bindProgressSort();
+        });
+      });
+    };
 
     container.innerHTML = `
       <div class="stats-kpis">
@@ -1247,17 +1285,9 @@ const Training = (() => {
 
       <div class="training-progress"><canvas id="statsMonthlyChart"></canvas></div>
 
-      <div class="stats-columns">
-        <div>
-          <h2 class="plan-workout-name">Mejorando más</h2>
-          ${progressTable(st.improving)}
-        </div>
-        <div>
-          <h2 class="plan-workout-name">Más estancados</h2>
-          ${progressTable(st.stagnant)}
-        </div>
-      </div>
-      <p class="stats-note">Progreso = 1RM estimado (Epley) de la mejor serie de cada sesión; en ejercicios sin peso, repeticiones máximas; en dominadas asistidas, la asistencia mínima (menos es mejor). %/mes es la pendiente de la tendencia, Total compara primera y última sesión, Sin récord son las sesiones desde el último máximo. Solo ejercicios con ${st.minSessions}+ sesiones.</p>
+      <h2 class="plan-workout-name">Progreso por ejercicio</h2>
+      <div id="statsProgress">${progressTable()}</div>
+      <p class="stats-note">Progreso = 1RM estimado (Epley) de la mejor serie de cada sesión; en ejercicios sin peso, repeticiones máximas; en dominadas asistidas, la asistencia mínima (menos es mejor). %/mes es la pendiente de la tendencia, Total compara primera y última sesión, Sin récord son las sesiones desde el último máximo. Se listan los ejercicios del plan actual; con menos de ${st.minSessions} sesiones no hay métricas (—).</p>
 
       <div class="stats-columns">
         <div>
@@ -1274,6 +1304,7 @@ const Training = (() => {
       </div>`;
 
     // Monthly sessions bar chart (Chart.js is already loaded by the Data view).
+    bindProgressSort();
     if (window.Chart) {
       const months = [...st.perMonth.values()].slice(-12);
       new window.Chart(container.querySelector('#statsMonthlyChart'), {
@@ -1301,8 +1332,9 @@ const Training = (() => {
   async function initStats(container) {
     container.innerHTML = '<p>Calculando estadísticas…</p>';
     try {
-      const sessions = await fetchSessions();
-      const st = computeStats(sessions);
+      const [sessions, plan] = await Promise.all([fetchSessions(), fetchPlan()]);
+      const planNames = [...new Set(plan.map(r => r.exercises?.name).filter(Boolean))];
+      const st = computeStats(sessions, planNames);
       if (!st) {
         container.innerHTML = '<p>No hay sesiones registradas todavía.</p>';
         return;

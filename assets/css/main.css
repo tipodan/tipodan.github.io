@@ -476,6 +476,9 @@ strong {
 }
 .training-table th.training-sortable { cursor: pointer; user-select: none; white-space: nowrap; }
 .training-table th.training-sortable:hover { color: #666; }
+.plan-table th.training-sortable { cursor: pointer; user-select: none; white-space: nowrap; }
+.plan-table th.training-sortable:hover { color: #666; }
+.plan-table th .sort-arrow { margin-left: 4px; font-size: 10px; }
 .training-table td.training-exercise {
   font-weight: bold;
   vertical-align: top;

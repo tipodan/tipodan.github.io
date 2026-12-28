@@ -16,6 +16,7 @@ Structured record of poster choices made when adding movies. Used to make future
 - **options_shown** — how many candidate posters were presented
 - **chosen_index** — which option the user picked (1-based, order as presented)
 - **matched_recommendation** — did the pick match my recommendation? (yes/no)
+- **excluded_from_preferences** — optional; `yes` when the user asked that this choice must NOT influence future recommendations (ignore the entry when deriving preferences)
 - **notes** — optional reason or context
 
 ## Decisions
@@ -105,3 +106,18 @@ Structured record of poster choices made when adding movies. Used to make future
 - chosen_index: 3
 - matched_recommendation: yes
 - notes: Picked the variant with Cannes laurels + full billing block + A24 over the higher-res version without laurels (#2, 1382x2048) and the clean title-only one.
+
+### 2026-12-28 — Once Upon a Time in America
+- tmdb_id: 311
+- diary_year: 2026
+- poster_language: en
+- has_credits: no
+- has_laurels: no
+- has_press_quote: no
+- art_type: other (film still, bridge street, title only)
+- dimensions: 2000x3000
+- options_shown: 34
+- chosen_index: 32
+- matched_recommendation: no
+- excluded_from_preferences: yes
+- notes: Recommended #13 (original one-sheet with billing block, photo montage); user switched to the clean title-only key art (#32, no credits) because they like it. One-off taste choice: user explicitly asked that it NOT influence future recommendations.
