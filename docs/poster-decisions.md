@@ -121,3 +121,17 @@ Structured record of poster choices made when adding movies. Used to make future
 - matched_recommendation: no
 - excluded_from_preferences: yes
 - notes: Recommended #13 (original one-sheet with billing block, photo montage); user switched to the clean title-only key art (#32, no credits) because they like it. One-off taste choice: user explicitly asked that it NOT influence future recommendations.
+
+### 2026-12-31 — Dune: Part Three
+- tmdb_id: 1170608
+- diary_year: 2026
+- poster_language: en
+- has_credits: yes (cast names across the top, "The Epic Conclusion · 12.18 · Filmed for IMAX")
+- has_laurels: no
+- has_press_quote: no
+- art_type: character-photo (lone figure in the desert)
+- dimensions: 1365x2048
+- options_shown: 48 (11 presented as shortlist)
+- chosen_index: 18
+- matched_recommendation: yes
+- notes: Picked the only option with a billing/cast block over higher-res (2000x3000) textless variants of the same image (#21, #5).

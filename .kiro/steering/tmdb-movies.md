@@ -101,7 +101,7 @@ Goal: make poster recommendations more precise over time from the user's actual 
 - Entries marked `excluded_from_preferences: yes` must be ignored when recommending and when updating the distilled preferences (the user asked that those choices do not influence future recommendations).
 - If a new pattern emerges or the trend shifts, update the "Distilled preferences" list below so recommendations stay accurate.
 
-### Distilled preferences (preliminary — low-medium confidence, 6 data points)
+### Distilled preferences (preliminary — low-medium confidence, 7 data points)
 - Prefers the full official theatrical poster: top-billed cast names, full billing block / technical credits, festival laurels, and press quotes present.
 - Prefers real character photography over artistic collage, minimalist, or teaser art.
 - Real photography outweighs credits: an illustrated/alternative poster with a billing block loses to an official photographic one without it — but the best is the original theatrical one-sheet with both (Miller's Crossing: switched to the 1990 poster with press quote + billing + NYFF line). Search beyond the first page/all languages before settling for a textless variant.
